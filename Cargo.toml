@@ -3,7 +3,7 @@ name = "sdoeweb"
 version = "0.1.0"
 edition = "2024"
 description = "Web server for the sdoe design-of-experiments engine"
-license = "GPL-3.0-only"
+license = "AGPL-3.0-only"
 
 
 [[bin]]

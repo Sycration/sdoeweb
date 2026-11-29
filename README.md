@@ -57,3 +57,7 @@ The server provides neither TLS nor authentication. For use outside a trusted ne
 ## Licence
 
 GPL-3.0-only, as sdoe.
+
+## License
+
+GNU Affero General Public License v3.0. See [LICENSE](LICENSE).
