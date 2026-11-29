@@ -1,0 +1,653 @@
+# Models
+
+This page describes how a model is specified and selected for a response, how coding and transforms work, and how a fitted model is written out as an equation. The Analysis page holds all model controls. Setting up factors and entering data are covered in [setup-and-data.md](setup-and-data.md), design generation in [designs.md](designs.md), the ANOVA and coefficient tables, diagnostics and plots in [analysis.md](analysis.md), and the use of a model for optimisation in [optimisation.md](optimisation.md).
+
+Each response has its own model: a list of terms and a response transform. The terms are fitted by least squares, and the intercept is estimated unless the model is a mixture model.
+
+## Contents
+
+- [Controls on the Analysis page](#controls-on-the-analysis-page)
+- [The default model](#the-default-model)
+- [Formula language](#formula-language)
+- [Model presets](#model-presets)
+- [Hierarchy](#hierarchy)
+- [Coded and actual units](#coded-and-actual-units)
+- [Response transforms](#response-transforms)
+- [Model selection](#model-selection)
+- [Automatic model and transform search](#automatic-model-and-transform-search)
+- [Equations](#equations)
+- [Environmental factors in models](#environmental-factors-in-models)
+- [Conditional factors in models](#conditional-factors-in-models)
+
+## Controls on the Analysis page
+
+The model controls form a block at the top of the Analysis page, in three rows. All controls act on the response selected in the first row. The page is a form: a change of a control takes effect when a button is pressed. A typed formula and a chosen transform are set by **Apply**. The Enter key in a field presses the same action, and so do the **Show** and **Update** buttons further down the page. The other buttons (the presets, the selection buttons, **Find best model and transform**, **Remove**, the view tabs and the tabs of the application) do not set a typed formula or transform: press **Apply** first. The values of the check box, the alpha field and the pool list are used by the buttons that need them.
+
+First row:
+
+| Control | Meaning |
+|---|---|
+| Response list | Selects the response. Every other control on the page applies to this response. The page shows the new response after any button is pressed. A press of **Apply** that switches the response only switches it: the formula and transform fields of the earlier response are not applied. |
+| Formula field | Shows the model formula, for example `A + B + A*B + A^2`. Holding the pointer over the field shows a short reminder of the syntax. |
+| **Hierarchical** | Check box, checked by default. When checked, **Apply** adds every missing lower-order term to a changed formula. See [Hierarchy](#hierarchy). |
+| Transform list | Sets the response transform: `None`, `Ln`, `Log10`, `Square root`, `Inverse`, `Power -0.5`, `Power 2`, `Power -2`, `Power 3`, `Power -3` (the current transform is added to the list when it is another power). |
+| **Apply** | Sets the formula when the text differs from the formula of the model, and sets the transform when the list differs from the transform of the model. Both changes are made in one step. An unchanged field is left alone, so the transform stays when only the formula changes and the terms stay when only the transform changes. An error in the formula is shown in a message at the top of the page, and the field keeps the text that was typed. |
+
+Second row, the presets:
+
+| Control | Effect |
+|---|---|
+| **Linear**, **Two-factor interactions**, **Quadratic**, **Cubic** | Each button replaces the terms with the preset. The transform stays. |
+| **Environment × factor interactions** | Check box, unchecked by default. When checked, the preset buttons, **Stepwise (AICc)** and **Backward elimination** with a preset pool, and **Find best model and transform** also use the environment × factor interactions. |
+
+Third row, term selection and the automatic search:
+
+| Control | Effect |
+|---|---|
+| **Stepwise (AICc)** | Stepwise term selection by AICc. |
+| **Backward elimination** | Backward elimination by p-value. The field beside the buttons holds the removal threshold (alpha, default 0.10). It is used by backward elimination only. |
+| Pool list | `Current terms` (default), `Linear`, `Two-factor interactions`, `Quadratic` or `Cubic`. The terms of the chosen preset are added to the terms of the current formula before the selection starts. See [Model selection](#model-selection). |
+| **Find best model and transform** | Automatic search over transforms and terms, ranked by predicted R². |
+
+Every one of these buttons changes the model at once, and the page that comes back shows the fit statistics, tables, equation and plots of the new model. The **Undo** button of the toolbar reverts a model change. One button press is one step of the history.
+
+In the coefficient and ANOVA tables, the **Remove** button at the end of a row deletes the term of that row from the model. The intercept and the summary rows have no button. A term that is part of a higher-order term in the model (for example `A` when `A*B` is present) cannot be removed until the higher-order term is removed: the engine's message appears at the top of the page.
+
+## The default model
+
+A response without a stored model uses:
+
+1. The model of the last applied design (see [designs.md](designs.md)), plus a main effect for every environmental and block factor.
+2. If no design was applied: the largest of Quadratic, Two-factor interactions and Linear that leaves at least 4 more runs than terms. Linear applies regardless of the number of runs.
+
+## Formula language
+
+A formula is a sum of terms. The intercept is not written: it is part of every model that is not a mixture model.
+
+| Syntax | Meaning | Example | Terms produced |
+|---|---|---|---|
+| `A + B` | Terms are joined with `+`. | `A + B + C` | `A`, `B`, `C` |
+| `A*B` | Product (interaction). `:`, `×` and `·` are accepted in place of `*`. | `A*B` | `A*B` |
+| `A*B*C` | Product of three or more factors. | `A*B*C` | `A*B*C` |
+| `A^2` | Power of one factor. The exponent is a positive integer up to 10. `A²` and `A³` are accepted. | `A^2` | `A^2` |
+| `A*A` | Same as `A^2`: powers of a shared factor add. | `A*A` | `A^2` |
+| `(A+B)*C` | Distribution over a group. | `(A+B)*C` | `A*C`, `B*C` |
+| `(A+B+C)^2` | All products of up to 2 distinct terms of the group. No squares. | `(A+B+C)^2` | `A`, `B`, `C`, `A*B`, `A*C`, `B*C` |
+| `(A+B+C)^3` | All products of up to 3 distinct terms of the group. | `(A+B+C)^3` | the six above and `A*B*C` |
+| `- B*C` | Removes the term from the formula, wherever the formula adds it. | `(A+B+C)^2 - B*C` | `A`, `B`, `C`, `A*B`, `A*C` |
+| `1` | Intercept. Accepted and ignored. A formula cannot remove the intercept. | `1 + A` | `A` |
+| `` `Feed rate` `` or `"Feed rate"` | Factor by quoted name. Required for names with spaces or operators. | `` `Print speed` + C `` | `C`, `D` (in the example below `Print speed` has the symbol `D`) |
+
+Rules:
+
+- A factor is found by symbol (exact, then ignoring case), then by name (exact, then ignoring case). `c + d` and `C + D` are equal.
+- `A^2*B` is one term: the square of `A` multiplied by `B`.
+- `(A+B)^2` is not the same as `A^2 + B^2`. The group power builds interactions. Write squares explicitly.
+- A minus sign removes the terms that follow it up to the next `+` or `-`. The position does not matter: `A*B + C - A` and `- A + A*B + C` both leave `A*B` and `C`.
+- Terms are listed by degree: main effects first, then two-factor terms, and so on.
+- Parentheses nest at most 64 deep. A formula expands to at most 10000 terms.
+- An empty formula and a formula whose terms all cancel are errors: a model must contain at least one term.
+
+### Rules by factor type
+
+| Factor type | Terms allowed |
+|---|---|
+| Continuous | Powers up to 10 and all products. |
+| Discrete | Powers up to the number of levels minus 1. A factor with 4 levels supports `A^3`, not `A^4`. |
+| Categorical | Main effect and products only. No powers. A categorical term adds one column per level except the last (see [Coded and actual units](#coded-and-actual-units)). |
+| Mixture component | Linear blending terms and products (Scheffé terms). No powers. |
+
+Examples on a project with the factors `A` Layer height (4 levels), `B` Material (categorical), `C` Nozzle temperature offset, `D` Print speed:
+
+```
+formula                    terms in the model
+A*C                        A*C
+(A+C+D)^2                  A + C + D + A*C + A*D + C*D
+(A+C+D)^3                  A + C + D + A*C + A*D + C*D + A*C*D
+(A + C)*D                  A*D + C*D
+`Print speed` + C          C + D
+B*C*D - B                  B*C*D
+(A+B)^2 - A*B              A + B
+A^3                        A^3
+B^2                        error: B is categorical and has no powers
+A^4                        error: A has 4 levels, which supports powers up to 3
+Q                          error: unknown factor 'Q'
+```
+
+A mixture model has no intercept. A model has no intercept when any term is a single mixture component (`A`, with `A` a component).
+
+## Model presets
+
+A preset replaces the terms of the model and keeps the transform. Designed factors are the controlled and noise factors that are not mixture components.
+
+| Preset | Designed factors | Mixture components | Environmental and block factors |
+|---|---|---|---|
+| Linear | Main effects. | Linear blending terms. | Main effects. |
+| Two-factor interactions | Main effects and all two-factor products. | Linear terms and all two-component products. | Main effects. |
+| Quadratic | As two-factor interactions, plus the square of each factor that supports powers (continuous, and discrete with at least 3 levels). | As two-factor interactions. | Main effects. |
+| Cubic | As quadratic, plus all three-factor products, cubes, and the products `A^2*B` of a square with another factor (where the factor supports the power). | Linear terms, products of two and of three components. | Main effects. |
+
+Notes:
+
+- Categorical factors have main effects and products, never powers.
+- With mixture components and process factors, Two-factor interactions, Quadratic and Cubic contain the products of each process factor with every component except the last, for example `D + A*D + B*D` for components `A`, `B`, `C` and process factor `D`. The components sum to the mixture total, so `D` equals `A*D + B*D + C*D` in coded units: the preset terms give the same fitted surface as the three products, and `D` stays in the model as the lower-order term of `A*D` and `B*D`. Adding `C*D` as well makes one of the terms aliased.
+- With **Environment × factor interactions** checked, Two-factor interactions, Quadratic and Cubic also contain every product of an environmental factor with a designed factor. Quadratic and Cubic add the squares of environmental factors. See [Environmental factors in models](#environmental-factors-in-models).
+- Block factors enter as main effects only.
+- Where a conditional factor applies only for a single value of a parent factor, the preset leaves out the product of the two (see [Conditional factors in models](#conditional-factors-in-models)).
+
+Example: response `Ester yield` of the esterification example. Factors `A` Temperature, `B` Reaction time and `C` Catalyst loading are controlled. Factor `D` Feedstock water is environmental.
+
+```
+preset                              environment interactions   formula
+Linear                              either                     A + B + C + D
+Two-factor interactions             unchecked                  A + B + C + D + A*B + A*C + B*C
+Two-factor interactions             checked                    A + B + C + D + A*B + A*C + A*D + B*C + B*D + C*D
+Quadratic                           unchecked                  A + B + C + D + A*B + A*C + B*C + A^2 + B^2 + C^2
+Quadratic                           checked                    A + B + C + D + A*B + A*C + A*D + B*C + B*D + C*D + A^2 + B^2 + C^2 + D^2
+Cubic                               unchecked                  A + B + C + D + A*B + A*C + B*C + A^2 + B^2 + C^2
+                                                               + A*B*C + A*B^2 + A^2*B + A*C^2 + A^2*C + B*C^2 + B^2*C
+                                                               + A^3 + B^3 + C^3
+```
+
+The cubic formula is one line in the application. A full cubic model has many terms. A fit with more coefficients than runs leaves some columns aliased (see [analysis.md](analysis.md)).
+
+## Hierarchy
+
+A model is hierarchical when every lower-order term that makes up a higher-order term is also in the model. `A*B` requires `A` and `B`. `A^2` requires `A`. `A^2*B` requires `A*B`, `A^2`, `A` and `B`.
+
+| Where | Behaviour |
+|---|---|
+| **Hierarchical** check box | When checked, **Apply** adds the missing lower-order terms to the parsed formula. When unchecked, the formula is used as typed. The check box has no effect on presets, selection or the automatic search. |
+| Presets | The presets are hierarchical. |
+| Stepwise, backward elimination, automatic search | These methods keep the model hierarchical: a term is added together with its missing lower-order terms, and a term is not removed while a higher-order term in the model contains it. |
+| **Remove** button | Refuses to remove a term that is part of a higher-order term in the model. |
+
+Example. With the factors `A`, `B` and `C` of the previous section:
+
+```
+formula        Hierarchical   terms in the model
+A*C            unchecked      A*C
+A*C            checked        A + C + A*C
+C^2*D          checked        C + D + C*D + C^2 + C^2*D
+```
+
+A model without the main effects of an interaction has coefficients that depend on the position of the origin of the coded scale. Use it only when a physical reason excludes the main effects.
+
+## Coded and actual units
+
+The program fits every model in coded units. The coefficient table on the Analysis page is in coded units. Equations can be written in either units (see [Equations](#equations)).
+
+### How each factor type is coded
+
+| Factor type | Coded value | Range of the coded value |
+|---|---|---|
+| Continuous | `(x - centre) / half-range`. Centre = (low + high) / 2. Half-range = (high - low) / 2. | Low is -1, high is +1, centre is 0. |
+| Discrete | The same formula, with the lowest and highest level in place of low and high. | Lowest level -1, highest +1. Levels in between take fractional values. |
+| Mixture component | Pseudo-component: `(x - low) / (total - sum of all lows)`. The total is the mixture total of the project. | 0 to 1. The coded values of all components add to 1. |
+| Categorical | Effect (sum-to-zero) coding, one column per level except the last. | See below. |
+
+Environmental, noise and block factors are coded by their type in the same way.
+
+Example for a discrete factor `Layer height` with levels 0.1, 0.15, 0.2 and 0.3. Centre = 0.2, half-range = 0.1.
+
+```
+actual   0.1   0.15   0.2   0.3
+coded    -1    -0.5    0     1
+```
+
+Example for a mixture: components `A`, `B`, `C` with lows 72, 2 and 1, and a mixture total of 85. The sum of the lows is 75, so the span is 10. `A` = 77 gives the coded value 0.5.
+
+### Categorical contrasts
+
+A categorical factor with `k` levels has `k - 1` columns. The column of level `j` is 1 for level `j`, -1 for the last level and 0 for every other level. The columns are labelled `symbol[level]`.
+
+For `Material` with levels PLA, PETG and ABS:
+
+```
+level   B[PLA]   B[PETG]
+PLA       1        0
+PETG      0        1
+ABS      -1       -1
+```
+
+The coefficient of `B[PLA]` is the difference between PLA and the average of the three levels. The last level has no coefficient of its own. Its effect is minus the sum of the others. In a product term such as `B*C` the columns of `B` multiply the coded values of `C`, so the term has `k - 1` columns too.
+
+Example. Response `Tensile strength` with the model `A + B + C + B*C` (the fused deposition example), coded units:
+
+```
+Tensile strength = 44.3523 - 3.52632 * A + 7.41143 * B[PLA] + 0.758736 * B[PETG] + 4.17846 * C + 0.824123 * B[PLA] * C - 0.0768396 * B[PETG] * C
+```
+
+For ABS the contrast of the main effect is -(7.41143 + 0.758736) = -8.17017.
+
+### Coded to actual units
+
+The program substitutes the coded value `(x - centre) / half-range` of each factor and expands the polynomial. The equation in actual units is equivalent to the coded one. The same model gives one equation per combination of categorical levels. The example above in actual units:
+
+```
+Material = PLA:
+Tensile strength = 58.8164 - 35.2632 * [Layer height] + 0.333505 * [Nozzle temperature offset]
+
+Material = PETG:
+Tensile strength = 52.1637 - 35.2632 * [Layer height] + 0.273441 * [Nozzle temperature offset]
+
+Material = ABS:
+Tensile strength = 43.2348 - 35.2632 * [Layer height] + 0.228745 * [Nozzle temperature offset]
+```
+
+Check for ABS: the intercept in coded units is 44.3523 - 8.17017 = 36.18213. The term -3.52632 * A with A = (x - 0.2) / 0.1 becomes -35.2632 * x + 7.05264. The sum 36.18213 + 7.05264 is 43.2348.
+
+## Response transforms
+
+A transform is applied to the response before the model is fitted. The transform list of the Analysis page offers the following.
+
+| Transform | Fitted quantity | Back-transform of a prediction | Valid response values |
+|---|---|---|---|
+| `None` | y | z | all |
+| `Ln` | ln(y) | exp(z) | y > 0 |
+| `Log10` | log10(y) | 10^z | y > 0 |
+| `Square root` | sqrt(y) | z^2 (0 if z < 0) | y >= 0 |
+| `Inverse` | 1/y | 1/z | y not 0 |
+| `Power <λ>` | y^λ (ln(y) for λ = 0) | z^(1/λ) | y > 0; for an integer λ, y not 0; for λ > 0, y = 0 is allowed |
+
+`Power <λ>` is a plain power, not the scaled Box-Cox form. The list offers `Power -0.5`, `Power 2`, `Power -2`, `Power 3` and `Power -3`: together with `None`, `Square root`, `Ln` and `Inverse`, these are all the powers that the Box-Cox plot recommends. Other powers can be set through the engine API (see [../API.md](../API.md)) or read from a project file. The list shows such a power as the current transform.
+
+A run whose response value is outside the valid range of the transform is left out of the fit. The warning `N runs have values the transform cannot handle (e.g. ln of 0)` names the number of runs.
+
+### Which transform to use
+
+A transform is useful when the residuals grow with the fitted values (a funnel in the residual plot), when the response spans more than a factor of 10 between its smallest and largest value, or when the response is a rate or a time. The Box-Cox plot on the Diagnostics tab (see [analysis.md](analysis.md)) shows the effect of the transform power λ on the residual sum of squares.
+
+How to read the plot for the choice of a transform:
+
+- λ is the power of the transform. λ = 1 is `None`, λ = 0.5 is `Square root`, λ = 0 is `Ln` and λ = -1 is `Inverse`.
+- The plot shows the best λ and a 95% confidence interval for λ.
+- When the interval contains 1, the data give no reason for a transform.
+- When 1 is outside the interval, the plot recommends the standard λ in the interval: the one closest to the best λ among 1, 0.5, 0, -0.5, -1, 2, -2, 3 and -3. `1` is preferred when it is in the interval.
+- The Box-Cox profile is calculated for the current model terms and is available only when all response values are positive.
+
+Example: response `Spindle power` of the face milling example. The note on the plot reads `Best λ = 0.15, 95% CI 0 to 0.3. Recommended: Ln.` The stored model uses `Ln`. For `Ester yield` in the esterification example the note reads `Best λ = 0.2, 95% CI -3 to 3. Recommended: None.` The interval is as wide as the search range. No transform is favoured.
+
+### Predictions and statistics under a transform
+
+- The coefficients, standard errors, ANOVA, mean, C.V., R², adjusted R², predicted R², PRESS, AICc and BIC are on the transformed scale.
+- A prediction is back-transformed: the predicted value is the inverse transform of the fitted value. No bias correction is applied. For `Ln` the back-transformed prediction is the median, not the mean, of the response.
+- The 95% confidence and prediction intervals are calculated on the transformed scale. The program back-transforms the end points. For `Inverse` and negative powers, an interval that contains 0 on the transformed scale gives an unbounded interval on the original scale.
+- The Predicted vs actual plot and the model search table use the original scale.
+- With a transform, the statistics block shows both **Predicted R²** (transformed scale) and **Predicted R² (original scale)**. The second is the value that ranks the candidates of the model search. Example: `Ester yield` with `Inverse` and the model `A + B + C + A*B + A^2 + B^2` gives 0.7297 on the transformed scale and 0.7281 on the original scale.
+
+Example. The model `A + B` for `Ester yield` under each transform, in coded units, as plain text:
+
+```
+Ln            ln(Ester yield) = 4.49386 + 0.0228191 * A + 0.0202725 * B
+              Ester yield = exp(4.49386 + 0.0228191 * A + 0.0202725 * B)
+Log10         log10(Ester yield) = 1.95166 + 0.00991021 * A + 0.00880425 * B
+              Ester yield = 10^(1.95166 + 0.00991021 * A + 0.00880425 * B)
+Square root   sqrt(Ester yield) = 9.45988 + 0.107286 * A + 0.0956103 * B
+              Ester yield = (9.45988 + 0.107286 * A + 0.0956103 * B)^2
+Power 0.5     Ester yield^0.5 = 9.45988 + 0.107286 * A + 0.0956103 * B
+              Ester yield = (9.45988 + 0.107286 * A + 0.0956103 * B)^(1/0.5)
+```
+
+The prediction at the centre of the design is 89.4663 for `Ln` with a 95% prediction interval of 85.547 to 93.565.
+
+## Model selection
+
+Selection removes terms that do not improve the model, or adds terms that do. Two methods are available, the buttons **Stepwise (AICc)** and **Backward elimination**. Both work within the terms of the current formula and of the pool. With the pool `Current terms`, only the terms of the current formula are searched. To search a larger set of terms, choose a preset in the pool list (for example `Quadratic`): its terms are added to the current terms before the selection starts. Applying the preset first with its button has the same effect on the terms. Both keep the model hierarchical, keep every block factor main effect and keep the linear terms of mixture components. A selection that removes every term is an error.
+
+The program writes a log of the steps below the equation on the Analysis page. The log disappears when a formula, a preset, a term removal or the automatic search changes the model, and when another response is shown.
+
+### Stepwise selection (AICc)
+
+Stepwise selection starts from the main effects (linear terms) that are in the current formula. Each step evaluates every term that can be added or removed:
+
+- An absent term is added together with those of its lower-order terms that are absent. The log then reads, for example, `Add A^2*B with A, B, A*B, A^2`. A term can therefore enter after its main effect was removed.
+- A present term can be removed when no higher-order term in the model contains it.
+
+The step that lowers AICc the most is taken. The selection stops when no step lowers AICc. A step must lower AICc by more than 1e-9, and the number of steps is limited to 500. Terms that were added can be removed later and removed terms can be added again.
+
+The log shows the AICc of the start model and the AICc after each step.
+
+Example: response `Surface roughness Ra` of the face milling example, after the **Quadratic** button (15 terms, factor `E` Flank wear is environmental):
+
+```
+Start (criterion -135.99)
+Add A^2 (-145.66)
+Remove C (-149.52)
+```
+
+The model after selection is `A + B + D + E + A^2`. The statistics block reports R² 0.9083, adjusted R² 0.8884, predicted R² 0.8288 and AICc -149.52.
+
+#### AICc
+
+AICc is Akaike's information criterion with a correction for small samples:
+
+```
+AICc = n * ln(SSE / n) + 2k + 2k(k + 1) / (n - k - 1)
+```
+
+`n` is the number of runs, `SSE` the residual sum of squares and `k` the number of estimated coefficients plus 1 (for the error variance). The criterion is infinite when `n - k - 1` is not positive.
+
+- Lower is better.
+- The first term measures the fit, the others penalise the number of coefficients. The correction is large when `k` is close to `n`.
+- The absolute value has no meaning. Compare AICc values only for the same response, the same runs and the same transform.
+- An SSE below 1e-24 times the sum of squares of the response is treated as rounding noise of a perfect fit. Such fits tie, and the penalty term determines the order.
+
+BIC, shown in the statistics block, uses the penalty `k * ln(n)` in place of the AICc penalty and favours smaller models.
+
+### Backward elimination (p > 0.10)
+
+Backward elimination starts from every term of the current formula. Each step performs a partial F-test for each term that can be removed (terms that are not part of a higher-order term in the model). The term with the largest p-value is removed when its p-value is above the threshold. The elimination stops when every remaining term has a p-value at or below the threshold.
+
+| Option | Meaning | Default |
+|---|---|---|
+| Threshold (alpha) | A term is removed when its p-value is above this value. The field next to the **Backward elimination** button holds it. | 0.10 |
+
+Enter another threshold in the alpha field to change it.
+
+The log shows each removed term with its p-value. If the model has no residual degrees of freedom, p-values do not exist. The program then removes the term whose removal increases the residual sum of squares the least, until a residual remains. The log shows an empty value in the parentheses of those steps.
+
+Example, same response and starting point as above:
+
+```
+Remove B*D (0.96795)
+Remove B^2 (0.52642)
+Remove B*C (0.43743)
+Remove D^2 (0.40605)
+Remove C^2 (0.3562)
+Remove A*D (0.13073)
+Remove C*D (0.12723)
+```
+
+The model after elimination is `A + B + C + D + E + A*B + A*C + A^2`. The statistics block reports R² 0.9337, adjusted R² 0.9072, predicted R² 0.8079 and AICc -146.05. The same data give a smaller model with stepwise selection (5 terms, AICc -149.52) than with backward elimination (8 terms, AICc -146.05).
+
+### Choosing between the methods
+
+| Method | Criterion | Tends to give |
+|---|---|---|
+| Stepwise (AICc) | Information criterion. Adds and removes terms. | Smaller models that predict well. |
+| Backward elimination | p-value of a partial F-test. Removes terms only. | Models with terms that are significant at the chosen level. |
+
+Neither method replaces a check of the diagnostics. A model chosen from many candidate terms fits the data better than it will fit new runs. The predicted R² (see below) is the measure to watch.
+
+### Predicted R² and PRESS
+
+PRESS (prediction error sum of squares) measures how well the model predicts a run that it was not fitted to:
+
+```
+PRESS = sum over runs of ( e_i / (1 - h_i) )^2
+Predicted R² = 1 - PRESS / SS_total
+```
+
+`e_i` is the residual of run `i` and `h_i` its leverage. The ratio `e_i / (1 - h_i)` is the error of the prediction for run `i` when the model is refitted without run `i`. `SS_total` is the total sum of squares about the mean of the response.
+
+- Predicted R² is at most 1 and can be negative. A negative value means that the model predicts new runs worse than the mean of the response does.
+- Adjusted R² counts the terms. Predicted R² tests the model against single runs.
+- A gap of more than 0.2 between adjusted and predicted R² produces a warning on the Analysis page. The usual causes are too many terms, a single influential run, or a response that requires a transform.
+- Predicted R² is not defined (shown empty) when a run has leverage 1.
+
+## Automatic model and transform search
+
+The button **Find best model and transform** searches transforms and terms and sets the best candidate as the model of the response, with its transform. The previous model and transform are replaced. The **Undo** button of the toolbar restores them.
+
+The search:
+
+1. Chooses the candidate transforms from the response values: `None` always, and `Ln`, `Square root` and `Inverse` when every value is above 0. When the smallest value is exactly 0, only `None` and `Square root`. `Log10` and `Power` are not searched.
+2. Chooses the pool of terms: the Quadratic preset, or the Cubic preset when the number of runs is at least twice the number of cubic terms plus 4. With **Environment × factor interactions** checked, the pool also contains the environment × factor interactions of the preset.
+3. For each transform, runs stepwise AICc selection from the linear terms over the pool, and backward elimination by p-value (α = 0.10) from the linear terms. Every model on the stepwise path is a candidate, as well as the backward result. The current model is not used. In small designs the AICc minimum alone often drops real effects, because the small-sample correction of AICc grows quickly as the number of terms approaches the number of runs.
+4. Fits each candidate and calculates its predicted R² on the original scale. Candidates other than the AICc minimum need at least max(3, runs / 4) residual degrees of freedom; nearly saturated models are left out because their PRESS is unreliable.
+5. Keeps the best candidate of each transform and sorts these by predicted R² on the original scale, highest first. The first candidate is set as the model.
+
+The predicted R² on the original scale is calculated from the leave-one-out predictions of the PRESS calculation. Each leave-one-out prediction is back-transformed to the original scale. The ranking value is `1 - PRESS_original / SS_total_original`, where `PRESS_original` sums the squared differences between the measured responses and the back-transformed leave-one-out predictions. This allows models under different transforms to be compared on the scale in which the response is measured. A candidate with an undefined value is placed last.
+
+### The model search table
+
+The table appears under the equation on the Analysis page with the title **Model search**. The first row, the chosen candidate, is highlighted.
+
+| Column | Meaning |
+|---|---|
+| Transform | The response transform of the candidate. |
+| Terms | The number of terms in the model, without the intercept. |
+| Predicted R² (original scale) | The ranking value. Higher is better. |
+| Adjusted R² | Adjusted R² on the transformed scale. |
+| AICc | AICc on the transformed scale. |
+
+The rows are sorted by `Predicted R² (original scale)`. Adjusted R² and AICc are calculated on the transformed response, so values in different rows are not comparable. The AICc of a model under `Inverse` can be hundreds of units below that of the model under `None` without the first model being better.
+
+Example, response `Spindle power` of the face milling example, with **Environment × factor interactions** checked (factor `E` Flank wear is environmental):
+
+```
+Transform     Terms   Predicted R² (original scale)   Adjusted R²   AICc
+Square root    10     0.9834                          0.9896        -182.72
+None           11     0.9765                          0.9922        -135.96
+Ln              8     0.9575                          0.9846        -139.94
+Inverse         6     -4.6418                         0.8762         -72.26
+```
+
+The program sets `A + B + C + D + E + A*C + A*D + C*D + C^2 + D^2` with `Square root`. The predicted R² under `Inverse` is negative: the back-transformed leave-one-out predictions are worse than the mean, while adjusted R² on the transformed scale is 0.88.
+
+Example, response `Surface roughness Ra`, same project and setting:
+
+```
+Transform     Terms   Predicted R² (original scale)   Adjusted R²   AICc
+Square root     9     0.9564                          0.9748        -208.46
+Ln              8     0.9469                          0.9672        -151.25
+None            9     0.9447                          0.9717        -176.62
+Inverse         6     0.8881                          0.9101         -97.95
+```
+
+The first three candidates are close. The difference of 0.002 between `Ln` and `None` is small. Check the plots of the leading candidates (see [analysis.md](analysis.md)) before accepting a transform.
+
+The search ranks a fixed set of candidates. The result depends on the pool of terms and on the greedy path of the selection. Run **Stepwise (AICc)** or edit the formula afterwards to adjust the chosen model.
+
+## Equations
+
+The **Equation** section of the Analysis page shows the fitted model as an equation. It has three controls. The equation text is in a read-only text field. Select the text in the field (Ctrl+A inside the field selects all of it) and copy it with the browser.
+
+| Control | Options | Default |
+|---|---|---|
+| Units list | `Actual units`, `Coded units` | `Actual units` |
+| Syntax list | `Plain text`, `LaTeX`, `Excel`, `Python`, `C / C++ / Rust` | `Plain text` |
+| **Show** | Applies the two lists. The equation is also shown again after any other button. | |
+
+Rules for all syntaxes:
+
+- Coefficients have 6 significant digits.
+- Aliased terms (not estimable with the runs available) are left out.
+- In actual units, a coefficient smaller than 1e-13 times the largest coefficient in its equation is dropped.
+- With a transform, `Plain text` and `LaTeX` give two lines: the equation on the transformed scale and the equation solved for the response. `Excel`, `Python` and `C / C++ / Rust` give the solved equation only.
+- Where the model has categorical factors, the actual-unit output has one equation per combination of levels, each labelled with the levels. At most 64 equations are written. A larger number gives the message `Too many categorical level combinations for actual-unit equations; use coded units.`
+- Coded units give one equation. The categorical columns appear as `B[PLA]`.
+
+### Variable names
+
+| Syntax | Coded units | Actual units | Response |
+|---|---|---|---|
+| Plain text | Factor symbol (`A`). Mixture components use pseudo-component values. Categorical columns as `B[PLA]`. | Factor name. A name with characters other than letters, digits and `_` is written in brackets: `[Reaction time]`. | Response name. |
+| LaTeX | Symbol. Categorical columns as `B_{[\text{PLA}]}`. | `\text{Factor name}`. | `\text{Response name}`. |
+| Excel | Symbol. | Factor name with other characters replaced by `_`: `Reaction_time`. | Not used. |
+| Python, C | Symbol. | Factor name as in Excel. | Name as in Excel: `Ester_yield`. |
+
+### Operators by syntax
+
+| Item | Plain text | LaTeX | Excel | Python | C / C++ / Rust |
+|---|---|---|---|---|---|
+| Multiplication | ` * ` | ` \cdot ` | `*` | `*` | `*` |
+| Power | `A^2` | `A^{2}` | `A^2` | `A**2` | `A*A` |
+| Start of line | `Name =` | `Name =` | `=` | `Name =` | `Name =` |
+| End of line | none | none | none | none | `;` |
+| Square root back-transform | `(z)^2` | `\left(z\right)^{2}` | `(z)^2` | `(z)**2` | `(z)*(z)` |
+| Ln back-transform | `exp(z)` | `e^{z}` | `EXP(z)` | `math.exp(z)` | `exp(z)` |
+| Log10 back-transform | `10^(z)` | `10^{z}` | `10^(z)` | `10**(z)` | `pow(10.0, z)` |
+| Inverse back-transform | `1/(z)` | `\frac{1}{z}` | `1/(z)` | `1/(z)` | `1/(z)` |
+
+The `Python` output uses `math.exp` for `Ln` and then starts with the line `import math`. In `Python`, `C / C++ / Rust` and `LaTeX`, the line that names the categorical levels of an equation is a comment (`#`, `//`, `%`). The `C / C++ / Rust` output uses `exp` and `pow` of the C maths library. The `Excel` output is a formula that starts with `=`. The variable names in the formula must be defined as names in the workbook or replaced by cell references.
+
+### Examples
+
+All examples use `Ester yield` from the esterification example with the formula `A + B + A*B + A^2`. In this example `A` is Temperature (80 to 100 °C, centre 90, half-range 10) and `B` is Reaction time (2 to 6 h, centre 4, half-range 2).
+
+#### Coded units
+
+Plain text:
+
+```
+Ester yield = 90.3444 + 2.03066 * A + 1.79156 * B - 0.604321 * A * B - 1.23601 * A^2
+```
+
+LaTeX:
+
+```
+\text{Ester yield} = 90.3444 + 2.03066 \cdot A + 1.79156 \cdot B - 0.604321 \cdot A \cdot B - 1.23601 \cdot A^{2}
+```
+
+Excel:
+
+```
+=90.3444 + 2.03066*A + 1.79156*B - 0.604321*A*B - 1.23601*A^2
+```
+
+Python:
+
+```
+Ester_yield = 90.3444 + 2.03066*A + 1.79156*B - 0.604321*A*B - 1.23601*A**2
+```
+
+C / C++ / Rust:
+
+```
+Ester_yield = 90.3444 + 2.03066*A + 1.79156*B - 0.604321*A*B - 1.23601*A*A;
+```
+
+#### Actual units
+
+Plain text:
+
+```
+Ester yield = -42.5091 + 2.54874 * Temperature + 3.61523 * [Reaction time] - 0.030216 * Temperature * [Reaction time] - 0.0123601 * Temperature^2
+```
+
+LaTeX:
+
+```
+\text{Ester yield} = -42.5091 + 2.54874 \cdot \text{Temperature} + 3.61523 \cdot \text{Reaction time} - 0.030216 \cdot \text{Temperature} \cdot \text{Reaction time} - 0.0123601 \cdot \text{Temperature}^{2}
+```
+
+Excel:
+
+```
+=-42.5091 + 2.54874*Temperature + 3.61523*Reaction_time - 0.030216*Temperature*Reaction_time - 0.0123601*Temperature^2
+```
+
+Python:
+
+```
+Ester_yield = -42.5091 + 2.54874*Temperature + 3.61523*Reaction_time - 0.030216*Temperature*Reaction_time - 0.0123601*Temperature**2
+```
+
+C / C++ / Rust:
+
+```
+Ester_yield = -42.5091 + 2.54874*Temperature + 3.61523*Reaction_time - 0.030216*Temperature*Reaction_time - 0.0123601*Temperature*Temperature;
+```
+
+Check of the actual-unit coefficient of `Temperature^2`: -1.23601 / 10^2 = -0.0123601.
+
+#### With a transform
+
+The model `A + B + C + A*B + A^2 + B^2` of the same response under `Inverse`, plain text, coded units:
+
+```
+1/Ester yield = 0.0111014 - 0.000275474 * A - 0.000210799 * B - 0.000189018 * C + 0.000110125 * A * B + 0.000148131 * A^2 - 4.26629e-5 * B^2
+Ester yield = 1/(0.0111014 - 0.000275474 * A - 0.000210799 * B - 0.000189018 * C + 0.000110125 * A * B + 0.000148131 * A^2 - 4.26629e-5 * B^2)
+```
+
+In `LaTeX`, a coefficient written in exponent form appears as `4.26629 \times 10^{-5}`.
+
+#### Mixture model
+
+For the tablet formulation example (mixture components `A`, `B`, `C` with a total of 85, factor `D` Compression force), response `Hardness`, formula `A + B + C + A*B + D`. The coded equation has no intercept:
+
+```
+Hardness = 81.4191 * A + 144.548 * B + 63.9751 * C + 26.2526 * D + 58.7985 * A * B
+```
+
+`A`, `B` and `C` are pseudo-component values between 0 and 1. In actual units the equation has an intercept, because the components add to a constant total:
+
+```
+Hardness = -598.111 + 6.96594 * [Microcrystalline cellulose] - 27.8802 * [Povidone K30] + 6.39751 * [Croscarmellose sodium] + 4.37544 * [Compression force] + 0.587985 * [Microcrystalline cellulose] * [Povidone K30]
+```
+
+## Environmental factors in models
+
+An environmental factor is measured at every run and cannot be set. In a model it acts as a covariate: it removes the variation that it causes from the residual and shows whether the best settings of the controlled factors depend on it. Setting the role of a factor is described in [setup-and-data.md](setup-and-data.md). The use of environmental values in optimisation is described in [optimisation.md](optimisation.md).
+
+What the program does with an environmental factor in the model:
+
+- The factor is coded by its type like any other factor (see [Coded and actual units](#coded-and-actual-units)).
+- Presets and the default model contain its main effect.
+- A run without a value for an environmental factor in the model is left out of the fit. The warning `N runs lack values for model factors and are left out (enter the measured environmental values)` names the number of runs.
+- Products of an environmental factor with designed factors, and squares of the environmental factor, are in the model only when the formula contains them or when a preset is applied with **Environment × factor interactions** checked.
+- The check box applies to the preset buttons and to the automatic search. It applies to stepwise and backward selection only when the pool is a preset (the pool list). With the pool `Current terms`, those methods search the terms of the current formula, so the interactions must be in the formula first.
+- Selection can remove the main effect of an environmental factor when its removal lowers the criterion.
+
+When the interactions of the environmental factors with the designed main effects are jointly significant (partial F-test, p < 0.05), the Analysis page shows a warning of the form `Environment × factor interactions are significant (p = ...): the best settings depend on ...`.
+
+Example: response `Electricity` of the heat pump example, with the transform set to `None`. Factors `A` Supply temperature, `B` Fan speed and `C` Preheat start are controlled. Factors `D` Outdoor temperature and `E` Solar irradiation are environmental.
+
+```
+Quadratic, unchecked:  A + B + C + D + E + A*B + A*C + B*C + A^2 + B^2 + C^2
+                       R² 0.9801   adjusted R² 0.9645   predicted R² 0.9325   AICc 165.12
+                       Warning: Environment × factor interactions are significant (p = 0.0097): ...
+
+Quadratic, checked:    A + B + C + D + E + A*B + A*C + A*D + A*E + B*C + B*D + B*E + C*D + C*E
+                       + A^2 + B^2 + C^2 + D^2 + E^2
+                       R² 0.9976   adjusted R² 0.9900   predicted R² 0.9077   AICc 326.95
+                       Warning: A has VIF 32.7 ...
+```
+
+The checked model has 19 terms for 26 runs, and its AICc is higher. Stepwise selection (AICc) on it gives:
+
+```
+Start (criterion 136.86)
+Add A*D (129.61)
+Add B^2 (127.05)
+Add D^2 (123.51)
+Remove E (120.9)
+```
+
+The result is `A + B + C + D + A*D + B^2 + D^2`: the controlled factor `A` interacts with the outdoor temperature `D`. The solar irradiation `E` leaves the model. The AICc falls from 165.12 for the quadratic model without interactions to 120.90.
+
+A categorical environmental factor, such as a lot, has one coefficient per level except the last. A factor with many levels uses many degrees of freedom and, in products, many columns. Check the predicted R² after adding it.
+
+## Conditional factors in models
+
+A conditional factor applies only when a parent factor meets a condition (see [setup-and-data.md](setup-and-data.md)). In a formula it is written like any other factor. The model matrix handles it as follows:
+
+- Every column that contains the factor is 0 where the factor does not apply: the coded centre for a numeric factor, no contrast for a categorical factor. The effects of the factor are estimated from the runs where it applies.
+- A run where the factor does not apply has no value for it.
+- Presets leave out the product of a conditional factor with a parent (or an ancestor) that takes a single value wherever the factor applies. The column would repeat the main effect of the conditional factor.
+- Equations in actual units have one equation per region, labelled with the condition.
+- The coded equation begins with a note that terms with the factor are 0 where the factor does not apply. The note is a comment in `Python` (`#`), `C / C++ / Rust` (`//`) and `LaTeX` (`%`) output, plain text in `Plain text` output, and left out of `Excel` output.
+
+Example: a project with the continuous factor `T` Temperature (-20 to 20) and the categorical factor `D` Defrosting (Air, Water) with the condition `T < 0`. The response is `Texture`. The preset **Two-factor interactions** gives `T + D + T*D`. Coded units:
+
+```
+Terms with D are 0 where the factor does not apply.
+Texture = 10.2037 + 3.44524 * T - 0.637185 * D[Air] + 0.155484 * T * D[Air]
+```
+
+Actual units:
+
+```
+Temperature >= 0:
+Texture = 10.2037 + 0.172262 * Temperature
+
+Defrosting = Air, Temperature < 0:
+Texture = 9.56654 + 0.180036 * Temperature
+
+Defrosting = Water, Temperature < 0:
+Texture = 10.8409 + 0.164488 * Temperature
+```
+
+For `T >= 0` the equation has no defrosting term. For `T < 0` there is one equation per level of `D`.

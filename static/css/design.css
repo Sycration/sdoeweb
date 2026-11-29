@@ -1,0 +1,17 @@
+.design { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(18rem, 28rem) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1000px) { .design { grid-template-columns: 1fr; } }
+.design .methods, .design .options, .design .preview { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+.design .preview:empty { display: none; }
+.methods h3 { color: var(--muted); margin: 0.7em 0 0.2em; font-size: 0.9rem; }
+.methods h3:first-child { margin-top: 0; }
+button.method { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; margin: 1px 0; }
+button.method:hover { background: var(--head); }
+button.method.current { background: var(--accent); color: var(--accent-text); }
+button.method.unavailable { color: var(--muted); cursor: default; }
+.methods .reason { display: block; color: var(--muted); padding: 0 8px 4px; }
+.optgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: center; margin: 10px 0; }
+.optgrid .span2 { grid-column: 1 / -1; }
+.optgrid input.num { width: 8rem; text-align: right; }
+.optgrid input.wide { width: 100%; }
+.design .actions { margin-top: 10px; }
+.design .actions input.num { width: 6rem; }

@@ -1,0 +1,3 @@
+.setup-head input.title { font-size: 1.15rem; font-weight: 600; }
+.setup-head textarea { resize: vertical; }
+.mixture { display: inline-flex; gap: 6px; align-items: center; }

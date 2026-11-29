@@ -1,0 +1,9 @@
+.evaluate .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 1000px) { .evaluate .cols { grid-template-columns: 1fr; } }
+.evaluate .stats { display: grid; grid-template-columns: max-content max-content; gap: 2px 18px; margin: 8px 0; }
+.evaluate .stats dt { color: var(--muted); }
+.evaluate .stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.evaluate .formula { font-family: ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere; }
+.evaluate .warn { color: var(--warn); }
+.evaluate input.num { width: 5rem; text-align: right; }
+.evaluate input.wide { flex: 1 1 18rem; font-family: ui-monospace, monospace; }

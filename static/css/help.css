@@ -1,0 +1,33 @@
+body.help { background: var(--bg); }
+.helpwrap { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 0; max-width: 1300px; margin: 0 auto; }
+.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 14px 14px 30px; border-right: 1px solid var(--line); font-size: 0.92rem; }
+.toc .back { display: block; margin-bottom: 10px; }
+.toc form { display: flex; gap: 4px; margin-bottom: 10px; }
+.toc input[type=search] { flex: 1 1 auto; min-width: 0; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc li { margin: 2px 0; }
+.toc ul ul { margin: 2px 0 6px 10px; font-size: 0.88rem; }
+.toc li.l3 { margin-left: 10px; }
+.toc a.current { font-weight: 700; }
+.doc { padding: 10px 28px 60px; max-width: 60rem; min-width: 0; }
+.doc h1 { font-size: 1.7rem; }
+.doc h2 { font-size: 1.3rem; margin-top: 1.6em; padding-bottom: 0.2em; border-bottom: 1px solid var(--line); }
+.doc h3 { font-size: 1.1rem; margin-top: 1.3em; }
+.doc :target { scroll-margin-top: 12px; }
+.doc a.anchor { visibility: hidden; margin-left: 0.4em; text-decoration: none; }
+.doc :is(h1, h2, h3, h4):hover a.anchor { visibility: visible; }
+.doc table { margin: 0.8em 0; font-size: 0.93rem; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 4px 9px; vertical-align: top; text-align: left; }
+.doc th { background: var(--head); }
+.doc code { font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 0.9em; background: var(--stripe); border-radius: 3px; padding: 0 3px; }
+.doc pre code { background: none; padding: 0; }
+.doc blockquote { margin: 0.8em 0; padding: 0 1em; border-left: 3px solid var(--line); color: var(--muted); }
+.results { padding-left: 1.4em; }
+.results li { margin: 0 0 0.9em; }
+.results .excerpt { color: var(--muted); font-size: 0.92rem; }
+mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
+@media (max-width: 800px) {
+  .helpwrap { grid-template-columns: 1fr; }
+  .toc { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--line); }
+  .doc { padding: 10px 16px 40px; }
+}
