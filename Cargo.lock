@@ -616,8 +616,8 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "sdoe-core"
-version = "0.2.0"
-source = "git+https://github.com/Sycration/sdoe#c3985d50d58513d013e9fd15cdbd775265ef3762"
+version = "0.2.1"
+source = "git+https://github.com/Sycration/sdoe#3b1cd9befc5009b8abf9a4d6f55b9d12b95ace51"
 dependencies = [
  "serde",
  "serde_json",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "sdoeweb"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "base64",

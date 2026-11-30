@@ -58,7 +58,7 @@ Sheets are tables of input fields. Rows are selected with their selection box, a
 
 - Import of delimited text reads a file chosen with the file field of the Import data section of the Runs tab, or text pasted into the field of that section. A page with the column mapping follows. See [setup and data](setup-and-data.md#importing-data).
 - CSV, Report and R script are downloaded as files by the browser. See [exporting runs as CSV](setup-and-data.md#exporting-runs-as-csv), [HTML report](setup-and-data.md#html-report) and [R script](setup-and-data.md#r-script).
-- Uploaded files are read into memory for the request and are not stored. The size limit is `--max-request-mib`. Text is read as UTF-8; a byte order mark at the start is ignored.
+- Uploaded files are read into memory for the request and are not stored. The size limit is `--max-request-mib`. Files are read as UTF-16 (with a byte order mark, or recognized by its NUL bytes), UTF-8, and otherwise Latin-1; a byte order mark at the start is ignored.
 
 ## Differences from the desktop application
 
@@ -67,7 +67,7 @@ Sheets are tables of input fields. Rows are selected with their selection box, a
 - Plots are drawn on the server as SVG pictures. Points show their values in the tooltip of the browser. Plots do not react to clicks or dragging. Values for the profiler, the surface and the optimisation profile are entered in fields and applied with a button; the 3D surface is turned with the azimuth and elevation fields.
 - Calculations run on the server, so a very large optimal design takes the time of the server. A request that takes longer than the limit of the server ends with an error.
 - Results are not kept between requests. The pages that show results (Analysis, Optimize, Evaluate) compute them again each time they are shown.
-- A design preview is not kept between requests. Apply repeats the preview from the same options before it writes the runs; with the same seed the result is the same. There is no confirmation question before Replace runs: Undo restores the previous runs.
+- A design preview is not kept between requests. Apply repeats the preview from the same options before it writes the runs; with the same seed the result is the same. Replace runs asks for confirmation before it removes the existing runs; Undo also restores them.
 - The undo history is limited to 40 steps, is carried in the page and is lost when the page is opened again.
 
 ## Addresses
@@ -86,7 +86,7 @@ Any other address gives a page with the status 404. Responses are compressed wit
 
 - **Request size.** A request larger than `--max-request-mib` is rejected. The project is part of every request, so a very large project needs a larger limit.
 - **Calculation slots.** At most `--max-concurrent` requests for the application page run at the same time. Another request waits for a free slot for up to `--queue-timeout` seconds and is then answered with status 503 and the message "The server is busy. Try again in a moment."
-- **Time limit.** A request that runs longer than `--timeout` is answered with status 504. The calculation itself is not interrupted: it ends in the background, and its slot is free for the next request after the time limit.
+- **Time limit.** A request that runs longer than `--timeout` is answered with status 504. The calculation is cancelled at the next checkpoint of the engine, so long searches stop soon; the slot is free for the next request after the time limit.
 - **Damaged state.** A page state that cannot be read (for example from a changed form) is reported in a message and replaced by an empty project.
 - A form that cannot be read is answered with status 400. A failure inside the server is answered with status 500 and logged.
 

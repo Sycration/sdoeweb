@@ -118,7 +118,7 @@ The server keeps no results. Each time the page is shown after the Optimize butt
 
 Pressing Optimize runs the following search (the same search runs again each time the page is shown, as described above):
 
-1. The program builds the list of free decision factors: controlled factors that are not held.
+1. The program builds the list of free decision factors: controlled factors that are not held. A controlled factor that is in no model of a response with a goal (nor the parent of a conditional factor in such a model) has no effect on the desirability; it is held at its centre, and a note above the table names it.
 2. Categorical factors are enumerated over their levels. Discrete factors are also enumerated when the number of level combinations is at most 48. With more combinations, 48 random combinations of categorical levels are used and discrete factors are searched as continuous factors and rounded to the nearest level afterwards.
 3. For each combination, 30 random starting points are scored. The four best starts are refined with a Nelder-Mead simplex search. A warm start from a previous solution is used by the adjustment law.
 4. The levels of discrete and categorical factors are then adjusted one factor at a time, and the continuous factors are searched again with the levels held. This repeats up to three times while the score improves.

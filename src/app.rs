@@ -29,7 +29,7 @@ fn file_name(title: &str, ext: &str) -> String {
     format!("{base}.{ext}")
 }
 
-pub fn process(form: Form, max_history: usize) -> Outcome {
+pub fn process(form: Form, max_history: usize, engine: sdoe::Engine) -> Outcome {
     let mut notes = Vec::new();
     let mut state = match form.get("state").filter(|s| !s.is_empty()) {
         Some(s) => State::decode(s).unwrap_or_else(|e| {
@@ -39,7 +39,7 @@ pub fn process(form: Form, max_history: usize) -> Outcome {
         None => State::default(),
     };
     let cur = form.get("cur").and_then(Tab::from_key).or_else(|| Tab::from_key(&state.tab)).unwrap_or(Tab::Setup);
-    let mut ctx = Ctx { engine: sdoe::Engine::new(), form, state: State::default(), tab: cur, notes: Vec::new(), download: None, goto: None };
+    let mut ctx = Ctx { engine, form, state: State::default(), tab: cur, notes: Vec::new(), download: None, goto: None };
     for n in notes {
         ctx.err(n);
     }

@@ -43,7 +43,10 @@ cc demo.c -Iinclude -Ltarget/release -lsdoe
 | `SdoeEngine *sdoe_engine_new(void)` | Creates an engine with an empty project. |
 | `void sdoe_engine_free(SdoeEngine *)` | Destroys an engine. `NULL` is ignored. |
 | `char *sdoe_call(SdoeEngine *, const char *method, const char *params_json)` | Runs a command. `params_json` may be `NULL` or `""` for no parameters. Returns a newly allocated UTF-8 JSON string. |
-| `void sdoe_string_free(char *)` | Releases a string returned by `sdoe_call` or `sdoe_version`. |
+| `SdoeEngine *sdoe_engine_snapshot(SdoeEngine *)` | Copies an engine without its undo/redo history, so that a long command can run on the copy while the original stays available to other threads. Commands run on the copy as on the original, except `edit.undo` and `edit.redo`. Free the copy with `sdoe_engine_free` or pass it to `sdoe_engine_adopt`. |
+| `char *sdoe_engine_adopt(SdoeEngine *engine, SdoeEngine *snapshot)` | Takes the changes made on `snapshot` (project and its undo entries, design preview, saved state) back into `engine` and frees `snapshot`. Returns `{"ok":true}`, or `{"ok":false,"error":...}` with `engine` unchanged when both changed the project. |
+| `void sdoe_engine_cancel(SdoeEngine *)` | Cancels the command running on the engine; callable from any thread while `sdoe_call` runs, and returns at once. With no command running, the next one is cancelled. The cancelled call returns `{"ok":false,"error":"cancelled"}` and leaves the engine unchanged; a command that already completed its change succeeds. The long computations (optimal and fractional design searches, Latin hypercube iterations, response optimisation) stop at their next checkpoint. Not usable in the WebAssembly build, where commands run on the calling thread. |
+| `void sdoe_string_free(char *)` | Releases a string returned by `sdoe_call`, `sdoe_engine_adopt` or `sdoe_version`. |
 | `char *sdoe_version(void)` | Library version, e.g. `"0.1.0"`. |
 
 Calls on one engine are serialised internally.
@@ -99,7 +102,12 @@ a JSON object produce an error.
 
 - **Ids.** Factors and responses are referred to by id, given as a string
   (`"6"`) in parameters and results. `factors.list` and `responses.list` list
-  them.
+  them. A response id that does not exist is an error (`unknown response`).
+- **Indices.** Row, column and other index parameters are non-negative
+  integers (a JSON number or a decimal string). A negative, fractional or
+  non-finite number, or one above 2^53 - 1, is an error. The same holds for
+  every entry of `rows` arrays; `import.apply` needs a text entry for each
+  `mapping` element.
 - **Values.** Factor values are text in actual units: numbers (`"12.5"`,
   `"1e-3"`) or categorical level names (case-insensitive).
 - **Points.** Point parameters (`values`, `env`) are objects
@@ -123,7 +131,7 @@ a JSON object produce an error.
 | `project.new` | — | Empty project; clears undo/redo and the design preview. |
 | `project.open` | `text`: project file text | Loads the project; clears undo/redo and the design preview. |
 | `project.save` | — | `{text}`: project file text (see [Project file format](#project-file-format)). |
-| `project.mark_saved` | — | Clears the unsaved-changes flag. |
+| `project.mark_saved` | — | Records the current project as the saved state and clears the unsaved-changes flag. |
 | `project.state` | — | See below. |
 | `project.set` | `title`, `notes`, `mixture_total` (number > 0); all optional | Sets the given fields. A `mixture_total` that is not a number is an error. |
 | `project.example` | `name`: `reactor` (default) or `blend` | Loads an example project. |
@@ -135,7 +143,7 @@ a JSON object produce an error.
 | Key | Meaning |
 |---|---|
 | `title`, `notes` | Project text. |
-| `dirty` | Unsaved changes. |
+| `dirty` | The project differs from the state last loaded (`new`, `open`, `example`) or marked saved. Undo or redo back to that state clears it. |
 | `can_undo`, `can_redo` | History state. |
 | `revision` | Change counter. |
 | `epoch` | Increases when a different project is loaded (`new`, `open`, `example`). |
@@ -152,7 +160,7 @@ Each sheet ends with an empty placeholder row; typing into it adds an entry.
 | Method | Parameters | Result |
 |---|---|---|
 | `sheet.get` | `sheet` | Sheet (see below). |
-| `sheet.set` | `sheet`, `row`, `col`, `text` | Sets one cell from text. |
+| `sheet.set` | `sheet`, `row`, `col`, `text` | Sets one cell from text. `row` is a zero-based index of an entry or the empty placeholder row after the last entry (which adds an entry); a larger `row` is an error. |
 | `sheet.paste` | `sheet`, `row`, `col`, `text` | Pastes delimited text from the given cell onward, adding rows as needed. Returns `{errors: [..]}` for cells that could not be set. The delimiter is a tab if the text contains one, otherwise `;`, otherwise `,` for multi-line text. |
 | `sheet.clear` | `sheet`, `top`, `left`, `bottom`, `right` | Clears the cells of the rectangle in one change. The empty row, read-only cells and cells that need a value keep their contents. |
 | `sheet.copy` | `sheet`, `top`, `left`, `bottom`, `right`, `header` (default false) | `{text}`: tab-separated cell texts; `header` adds the column titles. |
@@ -317,8 +325,10 @@ Where a factor does not apply:
 `design.methods` returns
 `[{id, name, group, description, options, available, reason}]`; `reason`
 explains why a method is not available. Each option is
-`{key, label, kind, default, min, max, choices, tooltip}` with `kind` `int`,
+`{key, label, kind, default, min, max, choices, tooltip, when}` with `kind` `int`,
 `float`, `bool`, `text` or `choice`, and `choices` as `[[value, label]]`.
+`when` (present only for conditional options) is `{key, value}`: the option
+applies only while option `key` has that value.
 Option values may be sent as JSON numbers, booleans or strings.
 Option values may be sent as JSON numbers, booleans or strings. An `int` option
 outside its `min`–`max` range is an error naming the option. Factors with fewer
@@ -587,7 +597,7 @@ sheet).
 |---|---|---|
 | `optimize.get` | — | `{env, fixed, goals}`. `env`: noise and environmental factors with `{id, name, symbol, role, categorical, levels, mode, value, mean, sd}`. `fixed`: controlled factors with `{id, name, symbol, categorical, levels, value}`. `goals`: `{name, goal, lower, target, upper}`. |
 | `optimize.set` | `env`, `fixed` (see below) | Stores the settings. |
-| `optimize.run` | `env`, `fixed` (optional, stored first), `solutions` (default 8) | `{table, solutions, notes, robust}`. `solutions`: `[{values, d}]` best first. `robust`: desirability averaged over random factors. |
+| `optimize.run` | `env`, `fixed` (optional, stored first), `solutions` (default 8) | `{table, solutions, notes, robust}`. `solutions`: `[{values, d}]` best first. `robust`: desirability averaged over random factors. Controlled factors in no model (and not the parent of a conditional factor in a model) are held at their centre; a note names them. |
 | `optimize.profile` | `values` (point) | Desirability profiler: `{rows, desirability, values}`. `rows`: plot rows, one per response plus the desirability, with one plot per decision factor. `values`: predicted responses at the point. |
 | `optimize.control_law` | `factor`: id of an environmental factor | Best controlled settings over the range of the environmental factor: `{plots, formulas, table}`. `formulas`: fitted polynomial adjustment laws of the controlled factors that are not held, e.g. `Feed = 12 + 0.3*Humidity (R² = 0.998)`. |
 
@@ -610,7 +620,7 @@ Settings:
 |---|---|---|
 | `import.preview` | `text`: CSV or other delimited text | `{delimiter, rows, columns, targets}`. `columns[]`: `{name, numeric, distinct, min, max, suggestion, sample}`. `targets`: `[[key, label]]`. |
 | `import.apply` | `text`, `mapping`: one target key per column, `mode`: `append` (default) or `replace` | Imports runs; returns `{runs, new_factors, new_responses, skipped_cells, messages}`. |
-| `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. |
+| `export.csv` | — | `{text}`: the runs sheet as comma-separated text with a header line. Text fields (header cells included) that start with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading `'`, so that a spreadsheet does not read them as formulas; numbers, including negative ones, are written as they are. Numbers use the shortest text that reads back to the same value, with an exponent (`1e-300`) below 1e-7 and from 1e16 up; `-0` is written as `0`. |
 | `export.report` | — | `{html}`: HTML report with the factors, the design notes, run counts and, for each response, the model, statistics, ANOVA, coefficients and actual-unit equations. |
 | `export.r` | — | `{text}`: R script (base R only), see below. |
 

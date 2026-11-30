@@ -279,12 +279,15 @@ pub fn render(ctx: &mut Ctx) -> String {
     }
     out.push_str(&ui::checkbox("an.envi", envi(ctx), "Environment × factor interactions"));
     out.push_str("</div><div class=\"row\">");
-    let pool_opts: Vec<(String, String)> = std::iter::once(("current".to_string(), "Current terms".to_string()))
-        .chain(presets.iter().filter_map(|p| {
-            let k = p[0].as_str()?;
-            (!matches!(k, "main" | "interactions")).then(|| (k.to_string(), p[1].as_str().unwrap_or(k).to_string()))
-        }))
-        .collect();
+    let pool_opts: Vec<(String, String)> = [
+        ("current", "Current model"),
+        ("linear", "Linear"),
+        ("2fi", "Two-factor interactions"),
+        ("quadratic", "Quadratic"),
+    ]
+    .into_iter()
+    .map(|(k, l)| (k.to_string(), l.to_string()))
+    .collect();
     out.push_str(&ui::button("select:aicc", "Stepwise (AICc)"));
     out.push_str(&ui::button("select:backward", "Backward elimination"));
     let _ = write!(out, "{}{}", ui::text_input_attrs("an.alpha", ctx.val_or("an.alpha", "0.10"), "size=\"5\" class=\"n\" title=\"Removal threshold p\""), ui::select("an.pool", &pool_opts, ctx.val_or("an.pool", "current")));

@@ -171,7 +171,7 @@ async fn submit(State(app): State<App>, mut mp: Multipart) -> Response {
                     Ok(bytes) => match file_name {
                         Some(f) => {
                             if !bytes.is_empty() {
-                                let text = String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string();
+                                let text = decode_text(bytes.to_vec());
                                 form.files.insert(name, Upload { name: f, text });
                             }
                         }
@@ -187,6 +187,50 @@ async fn submit(State(app): State<App>, mut mp: Multipart) -> Response {
     run_request(app, form).await
 }
 
+/// Decodes UTF-16 bytes with the given byte order; an odd trailing byte is dropped.
+fn decode_utf16(bytes: &[u8], big_endian: bool) -> String {
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let units = pairs.iter().map(|c| if big_endian { u16::from_be_bytes(*c) } else { u16::from_le_bytes(*c) });
+    char::decode_utf16(units).map(|r| r.unwrap_or('\u{fffd}')).collect()
+}
+
+/// Whether text without a BOM looks like UTF-16 and with which byte order:
+/// ASCII text in UTF-16 has a NUL in every second byte.
+fn sniff_utf16(bytes: &[u8]) -> Option<bool> {
+    if bytes.len() < 2 || !bytes.len().is_multiple_of(2) {
+        return None;
+    }
+    let pairs = bytes.len() / 2;
+    let even = bytes.iter().step_by(2).filter(|&&b| b == 0).count();
+    let odd = bytes.iter().skip(1).step_by(2).filter(|&&b| b == 0).count();
+    // Most pairs have a NUL in the same position, and the other byte is not NUL.
+    if odd * 10 >= pairs * 7 && even == 0 {
+        Some(false)
+    } else if even * 10 >= pairs * 7 && odd == 0 {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Decodes an uploaded file: UTF-16 (with a BOM, or recognised by its NUL
+/// bytes), UTF-8 (with or without BOM), otherwise Latin-1.
+fn decode_text(bytes: Vec<u8>) -> String {
+    let text = if bytes.starts_with(&[0xff, 0xfe]) {
+        decode_utf16(&bytes[2..], false)
+    } else if bytes.starts_with(&[0xfe, 0xff]) {
+        decode_utf16(&bytes[2..], true)
+    } else if let Some(be) = sniff_utf16(&bytes) {
+        decode_utf16(&bytes, be)
+    } else {
+        match String::from_utf8(bytes) {
+            Ok(s) => s,
+            Err(e) => return e.into_bytes().iter().map(|&b| b as char).collect(),
+        }
+    };
+    text.trim_start_matches('\u{feff}').to_string()
+}
+
 /// Runs the request on a blocking thread, within the calculation slots and the time limit.
 async fn run_request(app: App, form: Form) -> Response {
     let action = form.get("do").unwrap_or("").to_string();
@@ -199,7 +243,9 @@ async fn run_request(app: App, form: Form) -> Response {
     };
     let max_history = app.max_history;
     let started = Instant::now();
-    let job = tokio::task::spawn_blocking(move || app::process(form, max_history));
+    let engine = sdoe::Engine::new();
+    let canceller = engine.canceller();
+    let job = tokio::task::spawn_blocking(move || app::process(form, max_history, engine));
     let res = tokio::time::timeout(app.timeout, job).await;
     drop(permit);
     let ms = started.elapsed().as_millis() as u64;
@@ -228,8 +274,37 @@ async fn run_request(app: App, form: Form) -> Response {
             message(StatusCode::INTERNAL_SERVER_ERROR, "The request failed inside the server.")
         }
         Err(_) => {
+            canceller.cancel();
             tracing::error!(action, ms, "request timed out");
             message(StatusCode::GATEWAY_TIMEOUT, "The calculation took too long. Try fewer runs or starts.")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utf16(s: &str, be: bool, bom: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut push = |u: u16| out.extend_from_slice(&if be { u.to_be_bytes() } else { u.to_le_bytes() });
+        if bom {
+            push(0xfeff);
+        }
+        s.encode_utf16().for_each(push);
+        out
+    }
+
+    #[test]
+    fn decodes_uploaded_files() {
+        let text = "A\tB\n1,5\t\u{e9}\n";
+        for be in [false, true] {
+            for bom in [false, true] {
+                assert_eq!(decode_text(utf16(text, be, bom)), text, "be={be} bom={bom}");
+            }
+        }
+        assert_eq!(decode_text("\u{feff}a,b".as_bytes().to_vec()), "a,b");
+        assert_eq!(decode_text(vec![b'a', 0xe9]), "a\u{e9}");
+        assert_eq!(decode_text(b"plain".to_vec()), "plain");
     }
 }

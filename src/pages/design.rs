@@ -61,6 +61,15 @@ fn collect_options(ctx: &Ctx, method: &Value) -> Map<String, Value> {
     o
 }
 
+/// Whether an option applies with the given values: a spec may carry
+/// `when: {key, value}` and then applies only while that option has the value.
+fn option_applies(spec: &Value, values: &Map<String, Value>) -> bool {
+    let Some(when) = spec["when"].as_object() else { return true };
+    let key = when["key"].as_str().unwrap_or("");
+    let want = ui::text_of(&when["value"]);
+    values.get(key).map(|v| ui::text_of(v) == want).unwrap_or(false)
+}
+
 /// Runs `design.preview` for the selected method with the submitted options.
 pub fn run_preview(ctx: &mut Ctx) -> Result<Value, String> {
     let ms = methods(ctx);
@@ -83,6 +92,7 @@ pub fn handle(ctx: &mut Ctx) {
     let mode = match action.as_str() {
         "apply_replace" => "replace",
         "apply_append" => "append",
+        "apply_replace_confirm" => "replace",
         _ => return,
     };
     let preview = match run_preview(ctx) {
@@ -92,6 +102,13 @@ pub fn handle(ctx: &mut Ctx) {
             return;
         }
     };
+    let added = preview["augment"].as_bool().unwrap_or(false) || mode == "append";
+    let runs = ctx.project_state()["runs"].as_u64().unwrap_or(0);
+    // Replacing runs that exist asks for confirmation; the page draws the question.
+    if action == "apply_replace" && !added && runs > 0 {
+        ctx.form.fields.push(("_d.confirm".into(), "1".into()));
+        return;
+    }
     let mut params = json!({ "mode": mode, "randomize": ui::truthy(Some(ctx.val_or("d.randomize", "1"))) });
     let seed = ctx.val_or("d.seed", "").trim().to_string();
     if !seed.is_empty() {
@@ -105,7 +122,6 @@ pub fn handle(ctx: &mut Ctx) {
     }
     if let Some(r) = ctx.try_call("design.apply", params) {
         let n = r["runs"].as_u64().unwrap_or(0);
-        let added = preview["augment"].as_bool().unwrap_or(false) || mode == "append";
         ctx.ok(format!("{} {n} runs", if added { "Added" } else { "Wrote" }));
         ctx.goto = Some(Tab::Runs);
     }
@@ -214,9 +230,11 @@ pub fn render(ctx: &mut Ctx) -> String {
                 let _ = write!(out, "<p class=\"msg err\">{}</p>", esc(m["reason"].as_str().unwrap_or("")));
             }
             let specs = m["options"].as_array().cloned().unwrap_or_default();
-            if !specs.is_empty() {
+            let values = collect_options(ctx, m);
+            let shown: Vec<&Value> = specs.iter().filter(|s| option_applies(s, &values)).collect();
+            if !shown.is_empty() {
                 out.push_str("<div class=\"optgrid\">");
-                for spec in &specs {
+                for spec in shown {
                     out.push_str(&option_row(ctx, &sel, spec));
                 }
                 out.push_str("</div>");
@@ -233,11 +251,15 @@ pub fn render(ctx: &mut Ctx) -> String {
 
     // preview
     out.push_str("<div class=\"preview\">");
-    if ctx.action() == "preview" {
+    if ctx.action() == "preview" || ctx.form.get("_d.confirm").is_some() {
         match run_preview(ctx) {
             Ok(p) => {
                 out.push_str("<div class=\"row actions\">");
-                if p["augment"].as_bool().unwrap_or(false) {
+                if ctx.form.get("_d.confirm").is_some() {
+                    out.push_str("<p class=\"msg warn grow\">Replace all runs of the project with the generated runs?</p>");
+                    out.push_str(&ui::button_class("primary", "apply_replace_confirm", "Replace runs"));
+                    out.push_str(&ui::button("preview", "Cancel"));
+                } else if p["augment"].as_bool().unwrap_or(false) {
                     out.push_str(&ui::button_class("primary", "apply_replace", "Add runs"));
                 } else {
                     out.push_str(&ui::button_class("primary", "apply_replace", "Replace runs"));
@@ -253,4 +275,50 @@ pub fn render(ctx: &mut Ctx) -> String {
     }
     out.push_str("</div></div>");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ctx::{Form, Tab};
+    use crate::state::State;
+
+    fn ctx(fields: &[(&str, &str)]) -> Ctx {
+        let form = Form { fields: fields.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), files: Default::default() };
+        Ctx { engine: sdoe::Engine::new(), form, state: State::default(), tab: Tab::Design, notes: vec![], download: None, goto: None }
+    }
+
+    #[test]
+    fn options_with_a_condition_apply_only_when_it_holds() {
+        let spec = json!({ "key": "resolution", "when": { "key": "runs", "value": "auto" } });
+        let mut values = Map::new();
+        values.insert("runs".into(), json!("auto"));
+        assert!(option_applies(&spec, &values));
+        values.insert("runs".into(), json!("16"));
+        assert!(!option_applies(&spec, &values));
+        assert!(option_applies(&json!({ "key": "replicates" }), &values));
+    }
+
+    #[test]
+    fn replacing_existing_runs_asks_for_confirmation() {
+        let mut c = ctx(&[
+            ("do", "apply_replace"),
+            ("d.method", "full_factorial"),
+            ("d.opt.full_factorial.center_points", "0"),
+            ("d.opt.full_factorial.replicates", "1"),
+            ("d.randomize", "1"),
+        ]);
+        let text = crate::examples::file_text("chem-esterification-factorial-data").unwrap();
+        c.call("project.open", json!({ "text": text })).unwrap();
+        let before = c.call("project.state", json!(null)).unwrap()["runs"].as_u64().unwrap();
+        assert!(before > 0);
+        handle(&mut c);
+        assert_eq!(c.call("project.state", json!(null)).unwrap()["runs"].as_u64().unwrap(), before);
+        assert!(c.form.get("_d.confirm").is_some());
+        assert!(render(&mut c).contains("Replace all runs of the project with the generated runs?"));
+        c.form.fields.retain(|(k, _)| k != "do");
+        c.form.fields.push(("do".into(), "apply_replace_confirm".into()));
+        handle(&mut c);
+        assert_eq!(c.goto, Some(Tab::Runs));
+    }
 }

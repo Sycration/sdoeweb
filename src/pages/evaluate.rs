@@ -14,7 +14,8 @@ pub fn handle(_ctx: &mut Ctx) {}
 fn evaluate(ctx: &mut Ctx) -> Result<Value, String> {
     let source = ctx.val_or("e.source", "runs").to_string();
     let model = ctx.val_or("e.model", "default").to_string();
-    let mut p = json!({ "source": source, "snr": ctx.val_or("e.snr", "2").trim() });
+    let snr = ctx.val_or("e.snr", "2").trim();
+    let mut p = json!({ "source": source, "snr": if snr.is_empty() { "2" } else { snr } });
     if source == "preview" {
         super::design::run_preview(ctx)?;
     }

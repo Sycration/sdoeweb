@@ -220,6 +220,9 @@ pub fn render(plot: &Value) -> String {
                 for j in 0..ny {
                     for i in 0..nx {
                         let v = vals[j * nx + i];
+                        if !v.is_finite() {
+                            continue;
+                        }
                         let (xa, xb) = (f.sx(i as f64 - 0.5), f.sx(i as f64 + 0.5));
                         let (ya, yb) = (f.sy(j as f64 - 0.5), f.sy(j as f64 + 0.5));
                         let _ = write!(

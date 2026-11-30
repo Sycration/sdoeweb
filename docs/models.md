@@ -46,7 +46,7 @@ Third row, term selection and the automatic search:
 |---|---|
 | **Stepwise (AICc)** | Stepwise term selection by AICc. |
 | **Backward elimination** | Backward elimination by p-value. The field beside the buttons holds the removal threshold (alpha, default 0.10). It is used by backward elimination only. |
-| Pool list | `Current terms` (default), `Linear`, `Two-factor interactions`, `Quadratic` or `Cubic`. The terms of the chosen preset are added to the terms of the current formula before the selection starts. See [Model selection](#model-selection). |
+| Pool list | `Current model` (default), `Linear`, `Two-factor interactions` or `Quadratic`. The terms of the chosen preset are added to the terms of the current formula before the selection starts. See [Model selection](#model-selection). |
 | **Find best model and transform** | Automatic search over transforms and terms, ranked by predicted R². |
 
 Every one of these buttons changes the model at once, and the page that comes back shows the fit statistics, tables, equation and plots of the new model. The **Undo** button of the toolbar reverts a model change. One button press is one step of the history.
@@ -293,7 +293,7 @@ The prediction at the centre of the design is 89.4663 for `Ln` with a 95% predic
 
 ## Model selection
 
-Selection removes terms that do not improve the model, or adds terms that do. Two methods are available, the buttons **Stepwise (AICc)** and **Backward elimination**. Both work within the terms of the current formula and of the pool. With the pool `Current terms`, only the terms of the current formula are searched. To search a larger set of terms, choose a preset in the pool list (for example `Quadratic`): its terms are added to the current terms before the selection starts. Applying the preset first with its button has the same effect on the terms. Both keep the model hierarchical, keep every block factor main effect and keep the linear terms of mixture components. A selection that removes every term is an error.
+Selection removes terms that do not improve the model, or adds terms that do. Two methods are available, the buttons **Stepwise (AICc)** and **Backward elimination**. Both work within the terms of the current formula and of the pool. With the pool `Current model`, only the terms of the current formula are searched. To search a larger set of terms, choose a preset in the pool list (for example `Quadratic`): its terms are added to the current terms before the selection starts. Applying the preset first with its button has the same effect on the terms. Both keep the model hierarchical, keep every block factor main effect and keep the linear terms of mixture components. A selection that removes every term is an error.
 
 The program writes a log of the steps below the equation on the Analysis page. The log disappears when a formula, a preset, a term removal or the automatic search changes the model, and when another response is shown.
 
@@ -588,7 +588,7 @@ What the program does with an environmental factor in the model:
 - Presets and the default model contain its main effect.
 - A run without a value for an environmental factor in the model is left out of the fit. The warning `N runs lack values for model factors and are left out (enter the measured environmental values)` names the number of runs.
 - Products of an environmental factor with designed factors, and squares of the environmental factor, are in the model only when the formula contains them or when a preset is applied with **Environment × factor interactions** checked.
-- The check box applies to the preset buttons and to the automatic search. It applies to stepwise and backward selection only when the pool is a preset (the pool list). With the pool `Current terms`, those methods search the terms of the current formula, so the interactions must be in the formula first.
+- The check box applies to the preset buttons and to the automatic search. It applies to stepwise and backward selection only when the pool is a preset (the pool list). With the pool `Current model`, those methods search the terms of the current formula, so the interactions must be in the formula first.
 - Selection can remove the main effect of an environmental factor when its removal lowers the criterion.
 
 When the interactions of the environmental factors with the designed main effects are jointly significant (partial F-test, p < 0.05), the Analysis page shows a warning of the form `Environment × factor interactions are significant (p = ...): the best settings depend on ...`.

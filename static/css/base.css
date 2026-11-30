@@ -57,6 +57,7 @@ label.check { display: inline-flex; gap: 0.35em; align-items: center; }
 /* messages */
 .msg { margin: 0 0 10px; padding: 7px 12px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); }
 .msg.ok { border-color: var(--good); }
+.msg.warn { border-color: var(--warn); }
 .msg.err { border-color: var(--error); color: var(--error); }
 
 /* layout helpers */

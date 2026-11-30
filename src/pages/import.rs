@@ -14,7 +14,7 @@ fn active(ctx: &Ctx) -> bool {
 }
 
 fn drop_text(ctx: &mut Ctx) {
-    ctx.form.fields.retain(|(k, _)| k != TEXT && !k.starts_with("imp.map."));
+    ctx.form.fields.retain(|(k, _)| k != TEXT && k != "imp.confirm" && !k.starts_with("imp.map."));
 }
 
 pub fn handle(ctx: &mut Ctx) {
@@ -32,7 +32,9 @@ pub fn handle(ctx: &mut Ctx) {
             }
         }
         "imp_cancel" => drop_text(ctx),
-        "imp_apply" => {
+        // Replacing the runs asks for confirmation first; the page draws the question.
+        "imp_apply" if ctx.form.get("imp.mode") == Some("replace") => {}
+        "imp_apply" | "imp_confirm" => {
             let text = ctx.form.get(TEXT).unwrap_or("").to_string();
             let mapping = mapping(ctx);
             let mode = if ctx.form.get("imp.mode") == Some("replace") { "replace" } else { "append" };
@@ -135,8 +137,13 @@ fn mapping_form(ctx: &mut Ctx) -> String {
         if replace { "" } else { " checked" },
         if replace { " checked" } else { "" }
     );
-    s.push_str(&ui::button_class("primary", "imp_apply", "Import"));
-    s.push_str(&ui::button("imp_preview_again", "Update"));
+    if ctx.action() == "imp_apply" && replace {
+        s.push_str("<p class=\"msg warn\">Replace all runs of the project with the imported ones?</p>");
+        s.push_str(&ui::button_class("primary", "imp_confirm", "Replace runs"));
+    } else {
+        s.push_str(&ui::button_class("primary", "imp_apply", "Import"));
+        s.push_str(&ui::button("imp_preview_again", "Update"));
+    }
     s.push_str(&ui::button("imp_cancel", "Cancel"));
     s.push_str("</div>");
     s
@@ -165,6 +172,23 @@ mod tests {
         let st = c.call("project.state", json!(null)).unwrap();
         assert_eq!(st["runs"], 3);
         assert!(!active(&c));
+    }
+
+    #[test]
+    fn replace_asks_for_confirmation() {
+        let mut c = ctx(&[("do", "imp_preview"), ("imp.paste", "T,Yield\n10,5\n20,7\n30,9\n")]);
+        handle(&mut c);
+        c.form.fields.retain(|(k, _)| k != "do");
+        c.form.fields.push(("do".into(), "imp_apply".into()));
+        c.form.fields.push(("imp.mode".into(), "replace".into()));
+        handle(&mut c);
+        assert_eq!(c.call("project.state", json!(null)).unwrap()["runs"], 0);
+        let html = render(&mut c);
+        assert!(html.contains("Replace all runs") && html.contains("imp_confirm"), "{html}");
+        c.form.fields.retain(|(k, _)| k != "do");
+        c.form.fields.push(("do".into(), "imp_confirm".into()));
+        handle(&mut c);
+        assert_eq!(c.call("project.state", json!(null)).unwrap()["runs"], 3);
     }
 
     #[test]
