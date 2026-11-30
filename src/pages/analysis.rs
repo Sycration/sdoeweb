@@ -80,10 +80,8 @@ pub fn handle(ctx: &mut Ctx) {
                 p.insert("transform".into(), json!(transform));
                 any = true;
             }
-            if any {
-                if ctx.try_call("model.set", Value::Object(p)).is_some() {
-                    ctx.state.ui.remove("an.log");
-                }
+            if any && ctx.try_call("model.set", Value::Object(p)).is_some() {
+                ctx.state.ui.remove("an.log");
             }
         }
         a if a.starts_with("preset:") => {
@@ -125,12 +123,11 @@ fn center_value(f: &Value) -> String {
 /// Current value of a factor in the point used by the plots.
 fn point_value(ctx: &Ctx, f: &Value) -> String {
     let id = s(f, "id");
-    if ctx.action() != "center" {
-        if let Some(v) = ctx.val(&format!("an.v.{id}")) {
-            if !v.trim().is_empty() {
-                return v.to_string();
-            }
-        }
+    if ctx.action() != "center"
+        && let Some(v) = ctx.val(&format!("an.v.{id}"))
+        && !v.trim().is_empty()
+    {
+        return v.to_string();
     }
     center_value(f)
 }
@@ -149,7 +146,7 @@ fn value_input(ctx: &Ctx, f: &Value) -> String {
     let name = format!("an.v.{id}");
     let cur = point_value(ctx, f);
     let levels: Vec<String> = f["levels"].as_array().map(|a| a.iter().map(text_of).collect()).unwrap_or_default();
-    let label = format!("{}", s(f, "symbol"));
+    let label = s(f, "symbol").to_string();
     if f["categorical"].as_bool().unwrap_or(false) || (!levels.is_empty() && f["kind"] == "Discrete") {
         let mut o: Vec<(String, String)> = levels.iter().map(|l| (l.clone(), l.clone())).collect();
         if !levels.contains(&cur) {

@@ -13,6 +13,11 @@ fn active(ctx: &Ctx) -> bool {
     ctx.form.get(TEXT).is_some_and(|t| !t.is_empty())
 }
 
+/// Whether the import replaces runs that exist, which asks for confirmation first.
+fn replaces_runs(ctx: &mut Ctx) -> bool {
+    ctx.form.get("imp.mode") == Some("replace") && ctx.project_state()["runs"].as_u64().unwrap_or(0) > 0
+}
+
 fn drop_text(ctx: &mut Ctx) {
     ctx.form.fields.retain(|(k, _)| k != TEXT && k != "imp.confirm" && !k.starts_with("imp.map."));
 }
@@ -33,7 +38,7 @@ pub fn handle(ctx: &mut Ctx) {
         }
         "imp_cancel" => drop_text(ctx),
         // Replacing the runs asks for confirmation first; the page draws the question.
-        "imp_apply" if ctx.form.get("imp.mode") == Some("replace") => {}
+        "imp_apply" if replaces_runs(ctx) => {}
         "imp_apply" | "imp_confirm" => {
             let text = ctx.form.get(TEXT).unwrap_or("").to_string();
             let mapping = mapping(ctx);
@@ -137,7 +142,7 @@ fn mapping_form(ctx: &mut Ctx) -> String {
         if replace { "" } else { " checked" },
         if replace { " checked" } else { "" }
     );
-    if ctx.action() == "imp_apply" && replace {
+    if ctx.action() == "imp_apply" && replaces_runs(ctx) {
         s.push_str("<p class=\"msg warn\">Replace all runs of the project with the imported ones?</p>");
         s.push_str(&ui::button_class("primary", "imp_confirm", "Replace runs"));
     } else {
@@ -175,20 +180,28 @@ mod tests {
     }
 
     #[test]
-    fn replace_asks_for_confirmation() {
-        let mut c = ctx(&[("do", "imp_preview"), ("imp.paste", "T,Yield\n10,5\n20,7\n30,9\n")]);
+    fn replace_asks_for_confirmation_only_with_existing_runs() {
+        let paste = "T,Yield\n10,5\n20,7\n30,9\n";
+        let mut c = ctx(&[("do", "imp_preview"), ("imp.paste", paste)]);
+        let step = |c: &mut Ctx, action: &str| {
+            c.form.fields.retain(|(k, _)| k != "do");
+            c.form.fields.push(("do".into(), action.into()));
+            handle(c);
+        };
         handle(&mut c);
-        c.form.fields.retain(|(k, _)| k != "do");
-        c.form.fields.push(("do".into(), "imp_apply".into()));
+        // no runs yet: replacing imports at once
         c.form.fields.push(("imp.mode".into(), "replace".into()));
-        handle(&mut c);
-        assert_eq!(c.call("project.state", json!(null)).unwrap()["runs"], 0);
+        step(&mut c, "imp_apply");
+        assert_eq!(c.call("project.state", json!(null)).unwrap()["runs"], 3);
+        // with runs: the import waits for confirmation
+        step(&mut c, "imp_preview");
+        step(&mut c, "imp_apply");
+        assert_eq!(c.call("project.state", json!(null)).unwrap()["runs"], 3);
         let html = render(&mut c);
         assert!(html.contains("Replace all runs") && html.contains("imp_confirm"), "{html}");
-        c.form.fields.retain(|(k, _)| k != "do");
-        c.form.fields.push(("do".into(), "imp_confirm".into()));
-        handle(&mut c);
+        step(&mut c, "imp_confirm");
         assert_eq!(c.call("project.state", json!(null)).unwrap()["runs"], 3);
+        assert!(!active(&c));
     }
 
     #[test]

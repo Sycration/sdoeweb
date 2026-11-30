@@ -329,7 +329,6 @@ explains why a method is not available. Each option is
 `float`, `bool`, `text` or `choice`, and `choices` as `[[value, label]]`.
 `when` (present only for conditional options) is `{key, value}`: the option
 applies only while option `key` has that value.
-Option values may be sent as JSON numbers, booleans or strings.
 Option values may be sent as JSON numbers, booleans or strings. An `int` option
 outside its `min`–`max` range is an error naming the option. Factors with fewer
 than 2 levels (categorical, discrete) or with low >= high (continuous, mixture)

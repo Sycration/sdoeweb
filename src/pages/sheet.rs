@@ -246,10 +246,10 @@ pub fn actions(ctx: &mut Ctx, sheet: &str, extra: &str) -> String {
             (Some(a), Some(b)) => (*a, *b),
             _ => (0, n.saturating_sub(1)),
         };
-        if n > 0 {
-            if let Some(r) = ctx.try_call("sheet.copy", json!({ "sheet": sheet, "top": top, "left": 0, "bottom": bottom, "right": ncols - 1, "header": true })) {
-                let _ = write!(o, "<textarea readonly rows=\"6\" class=\"copybox\">{}</textarea>", esc(r["text"].as_str().unwrap_or("")));
-            }
+        if n > 0
+            && let Some(r) = ctx.try_call("sheet.copy", json!({ "sheet": sheet, "top": top, "left": 0, "bottom": bottom, "right": ncols - 1, "header": true }))
+        {
+            let _ = write!(o, "<textarea readonly rows=\"6\" class=\"copybox\">{}</textarea>", esc(r["text"].as_str().unwrap_or("")));
         }
     }
     // Paste box.

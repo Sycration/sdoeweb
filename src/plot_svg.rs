@@ -450,10 +450,10 @@ fn draw_series(o: &mut String, s: &Value, f: &Frame, plot_kind: &str, has_heatma
                 }
                 let mut tip = String::new();
                 if let Some(id) = ids.get(i).filter(|id| **id >= 0) {
-                    let _ = write!(tip, "Run {id}\n");
+                    let _ = writeln!(tip, "Run {id}");
                 }
                 if let Some(l) = labels.get(i).filter(|l| !l.is_empty()) {
-                    let _ = write!(tip, "{l}\n");
+                    let _ = writeln!(tip, "{l}");
                 }
                 let _ = write!(tip, "{}, {}", fmt(x[i]), fmt(y[i]));
                 let stroke = if color == -1 { " stroke=\"var(--panel,#fff)\" stroke-width=\"1\"" } else { "" };

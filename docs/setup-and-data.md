@@ -364,11 +364,11 @@ The mapping shows the number of rows and columns ("N rows, M columns") and one l
 
 Each existing factor, response or run field accepts one column. If two columns share such a target, the page shows the message "More than one column has the same target." above the buttons whenever the mapping is shown with such targets, for example after the Update button is pressed. The Import button is not disabled: when it is pressed anyway, the import runs and the values of the later column replace those of the earlier one. Several columns may be ignored or create new factors.
 
-Choose Append runs (default) to add the rows after the existing runs, or Replace runs to remove all existing runs first. Replace runs keeps the factors, responses and models. When Replace runs is chosen, Import first asks "Replace all runs of the project with the imported ones?" with a button Replace runs and a button Cancel. The buttons below the mapping are:
+Choose Append runs (default) to add the rows after the existing runs, or Replace runs to remove all existing runs first. Replace runs keeps the factors, responses and models. When Replace runs is chosen and the project has runs, Import first asks "Replace all runs of the project with the imported ones?" with a button Replace runs and a button Cancel. The buttons below the mapping are:
 
 | Button | Effect |
 |---|---|
-| Import | Imports the rows with the chosen targets and mode. With Replace runs, it asks for confirmation first. A message reports "Imported N runs.", the number of new factors and responses, the number of skipped cells and the further messages of the import. The mapping closes. |
+| Import | Imports the rows with the chosen targets and mode. With Replace runs and existing runs, it asks for confirmation first. A message reports "Imported N runs.", the number of new factors and responses, the number of skipped cells and the further messages of the import. The mapping closes. |
 | Update | Shows the mapping again with the targets as they are chosen, and the warning about shared targets. |
 | Cancel | Discards the text and the mapping. |
 

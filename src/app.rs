@@ -45,11 +45,11 @@ pub fn process(form: Form, max_history: usize, engine: sdoe::Engine) -> Outcome 
     }
     // Load the project of the page.
     let mut project = std::mem::take(&mut state.project);
-    if !project.is_empty() {
-        if let Err(e) = ctx.call("project.open", json!({ "text": project })) {
-            ctx.err(format!("The project could not be loaded: {e}"));
-            project.clear();
-        }
+    if !project.is_empty()
+        && let Err(e) = ctx.call("project.open", json!({ "text": project }))
+    {
+        ctx.err(format!("The project could not be loaded: {e}"));
+        project.clear();
     }
     // Canonical text of the project as loaded; used to detect changes.
     let start_text = ctx.call("project.save", json!(null)).ok().and_then(|v| v["text"].as_str().map(String::from)).unwrap_or_default();
@@ -122,7 +122,7 @@ pub fn process(form: Form, max_history: usize, engine: sdoe::Engine) -> Outcome 
     // Keep the settings of the page that sent the form.
     if !replaced {
         let mut total = 0;
-        let fields: Vec<(String, String)> = ctx.form.fields.iter().cloned().collect();
+        let fields: Vec<(String, String)> = ctx.form.fields.to_vec();
         for (k, v) in fields {
             if NOT_STICKY.contains(&k.as_str()) || k.starts_with("cell.") || k.starts_with('_') || v.len() > STICKY_LIMIT {
                 continue;
